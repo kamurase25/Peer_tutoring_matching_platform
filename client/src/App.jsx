@@ -3,6 +3,26 @@ import { useEffect, useMemo, useState } from "react";
 const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:4000").replace(/\/+$/, "");
 const API = API_BASE.endsWith("/api") ? API_BASE : `${API_BASE}/api`;
 const readStoredUser = () => { try { return JSON.parse(localStorage.getItem("user")); } catch { return null; } };
+const readPreferences = () => {
+  try {
+    const stored = JSON.parse(localStorage.getItem("studyCirclePreferences") || "{}");
+    return {
+      compactView: stored.compactView === true,
+      showRatings: stored.showRatings !== false,
+      defaultSessionDuration: [30, 60, 90, 120].includes(stored.defaultSessionDuration) ? stored.defaultSessionDuration : 60
+    };
+  } catch {
+    return { compactView: false, showRatings: true, defaultSessionDuration: 60 };
+  }
+};
+
+const helpArticles = [
+  { question: "How do I book a tutor?", answer: "Open Find tutors, choose a tutor profile, select an available time, and confirm the booking. You need a student account to book." },
+  { question: "What if the tutor is already booked?", answer: "The platform prevents overlapping sessions and shows a message if the selected time is no longer available. Choose a different time and try again." },
+  { question: "How do I cancel a session?", answer: "Open My sessions and use the Cancel button beside the booking. Only the student or tutor who owns that session can cancel it." },
+  { question: "How do I publish a tutor profile?", answer: "Create or sign in to a tutor account, then open Tutor profile from the sidebar to add your subject and availability." },
+  { question: "Can a tutor account book lessons?", answer: "Booking is restricted to student accounts. Tutor accounts can publish a profile and manage their own sessions." }
+];
 
 async function api(path, options = {}) {
   const token = localStorage.getItem("token");
@@ -26,6 +46,8 @@ export default function App() {
   const [view, setView] = useState("tutors");
   const [authMode, setAuthMode] = useState("login");
   const [authOpen, setAuthOpen] = useState(false);
+  const [preferences, setPreferences] = useState(readPreferences);
+  const [helpSearch, setHelpSearch] = useState("");
   const [tutors, setTutors] = useState([]);
   const [selected, setSelected] = useState(null);
   const [search, setSearch] = useState("");
@@ -59,6 +81,13 @@ export default function App() {
     catch (err) { setError(err.message); }
   }
 
+  function updatePreference(key, value) {
+    const next = { ...preferences, [key]: value };
+    localStorage.setItem("studyCirclePreferences", JSON.stringify(next));
+    setPreferences(next);
+    setNotice("Settings saved on this device.");
+  }
+
   useEffect(() => { loadTutors("", ""); loadAnalytics(); }, []);
   useEffect(() => { loadBookings(); }, [user]);
 
@@ -80,7 +109,7 @@ export default function App() {
     if (!user) { setAuthMode("login"); setAuthOpen(true); return; }
     if (user.role !== "student") { setError("Only student accounts can book sessions."); return; }
     try {
-      await api("/sessions", { method: "POST", body: JSON.stringify({ tutorId, sessionTime, durationMinutes: 60 }) });
+      await api("/sessions", { method: "POST", body: JSON.stringify({ tutorId, sessionTime, durationMinutes: preferences.defaultSessionDuration }) });
       setNotice("Session booked successfully."); setError(""); await loadBookings();
     } catch (err) { setError(err.message); }
   }
@@ -106,7 +135,9 @@ export default function App() {
 
   const subjects = ["Mathematics", "Biology", "Chemistry", "Physics", "English", "History", "Computer Science"];
 
-  return <div className="app">
+  const visibleHelpArticles = helpArticles.filter((item) => `${item.question} ${item.answer}`.toLowerCase().includes(helpSearch.toLowerCase()));
+
+  return <div className={`app${preferences.compactView ? " compact-view" : ""}`}>
     <aside className="sidebar">
       <button className="brand" onClick={() => { setView("tutors"); setSelected(null); }}>
         <span className="brand-mark">S</span><span>StudyCircle</span>
@@ -119,8 +150,8 @@ export default function App() {
         {user?.role === "tutor" && <button className={view === "profile" ? "nav-item active" : "nav-item"} onClick={() => setView("profile")}><Icon>◉</Icon><span>Tutor profile</span></button>}
       </nav>
       <div className="sidebar-bottom">
-        <button className="nav-item"><Icon>?</Icon><span>Help center</span></button>
-        <button className="nav-item"><Icon>⚙</Icon><span>Settings</span></button>
+        <button className={view === "help" ? "nav-item active" : "nav-item"} onClick={() => { setView("help"); setHelpSearch(""); }}><Icon>?</Icon><span>Help center</span></button>
+        <button className={view === "settings" ? "nav-item active" : "nav-item"} onClick={() => setView("settings")}><Icon>⚙</Icon><span>Settings</span></button>
       </div>
     </aside>
 
@@ -153,7 +184,7 @@ export default function App() {
               <div className="list-heading"><div><strong>{filtered.length} tutors</strong><span>available near you</span></div><button className="sort-button" onClick={() => setTutors([...filtered].reverse())}>Sort: Recommended ▾</button></div>
               {filtered.map((tutor, index) => <article className="tutor-row" key={tutor._id}>
                 <div className={`portrait tone-${index % 4}`}>{initials(tutor.name)}</div>
-                <div className="tutor-info"><div className="name-line"><h3>{tutor.name}</h3><span className="verified">✓ Verified</span></div><span className="subject">{tutor.subject}</span><p>{tutor.availability?.length ? tutor.availability.join(" · ") : "Flexible availability"}</p><div className="meta"><span>★ 4.{8 - index % 3}</span><span>◎ 20+ students</span><span>▣ 1 hr sessions</span></div></div>
+                <div className="tutor-info"><div className="name-line"><h3>{tutor.name}</h3><span className="verified">✓ Verified</span></div><span className="subject">{tutor.subject}</span><p>{tutor.availability?.length ? tutor.availability.join(" · ") : "Flexible availability"}</p><div className="meta">{preferences.showRatings && <span>★ 4.{8 - index % 3}</span>}<span>◎ 20+ students</span><span>▣ 1 hr sessions</span></div></div>
                 <div className="tutor-price"><strong>$35<small>/hr</small></strong><button className="secondary-button" onClick={() => setSelected(tutor)}>View profile <span>›</span></button></div>
               </article>)}
             </div><aside className="promo-card"><span className="promo-kicker">LEARN TOGETHER</span><h2>Book your next session</h2><p>Choose a tutor, select a time, and build confidence one session at a time.</p><button onClick={() => setView("sessions")}>View my sessions <span>→</span></button></aside></div>}
@@ -180,6 +211,30 @@ export default function App() {
         {view === "dashboard" && <section className="content-page"><div className="page-heading"><div><span className="eyebrow">OVERVIEW</span><h1>Dashboard</h1></div><button className="primary-button" onClick={() => setView("tutors")}>Find a tutor</button></div><div className="stat-grid"><article><span>BOOKINGS</span><strong>{bookings.length}</strong><small>Upcoming sessions</small></article><article><span>TUTORS</span><strong>{tutors.length}</strong><small>Available tutors</small></article><article><span>SUBJECTS</span><strong>{subjects.length}</strong><small>Learning categories</small></article></div><div className="analytics-card"><h2>Sessions by subject</h2>{analytics.length ? analytics.map((item) => <div className="analytics-row" key={item.subject}><span>{item.subject}</span><div><i style={{ width: `${Math.max(12, item.sessions * 20)}%` }} /></div><strong>{item.sessions}</strong></div>) : <p>No session analytics yet.</p>}</div></section>}
 
         {view === "analytics" && <section className="content-page"><div className="page-heading"><div><span className="eyebrow">REPORTS</span><h1>Session analytics</h1></div><button className="secondary-button" onClick={loadAnalytics}>Refresh data</button></div><div className="analytics-card large"><h2>Sessions per subject</h2>{analytics.map((item) => <div className="analytics-row" key={item.subject}><span>{item.subject}</span><div><i style={{ width: `${Math.max(12, item.sessions * 25)}%` }} /></div><strong>{item.sessions}</strong></div>)}</div></section>}
+
+        {view === "help" && <section className="content-page support-page">
+          <div className="page-heading"><div><span className="eyebrow">STUDYCIRCLE SUPPORT</span><h1>Help center</h1><p>Quick answers to common tutoring and booking questions.</p></div><button className="primary-button" onClick={() => setView("tutors")}>Find a tutor</button></div>
+          <div className="help-search"><Icon>⌕</Icon><input aria-label="Search help articles" value={helpSearch} onChange={(event) => setHelpSearch(event.target.value)} placeholder="Search help articles" /></div>
+          <div className="help-layout">
+            <section className="help-card"><h2>Frequently asked questions</h2>
+              {visibleHelpArticles.length ? visibleHelpArticles.map((article) => <details className="help-item" key={article.question}><summary>{article.question}<span>+</span></summary><p>{article.answer}</p></details>)
+                : <div className="help-empty">No help articles match “{helpSearch}”. Try searching for booking, tutor, or account.</div>}
+            </section>
+            <aside className="help-card help-shortcuts"><h2>Quick links</h2><button onClick={() => setView("tutors")}>Browse tutors <span>→</span></button><button onClick={() => user ? setView("sessions") : (setAuthMode("login"), setAuthOpen(true))}>My sessions <span>→</span></button><button onClick={() => user?.role === "tutor" ? setView("profile") : (setAuthMode("signup"), setAuthOpen(true))}>Tutor account <span>→</span></button></aside>
+          </div>
+        </section>}
+
+        {view === "settings" && <section className="content-page settings-page">
+          <div className="page-heading"><div><span className="eyebrow">PREFERENCES</span><h1>Settings</h1><p>Customize how StudyCircle looks and books your sessions.</p></div></div>
+          <div className="settings-layout">
+            <section className="settings-card"><h2>Display</h2>
+              <div className="setting-row"><div><strong>Compact tutor list</strong><p>Show tutor cards with less spacing.</p></div><button type="button" className={`setting-switch${preferences.compactView ? " on" : ""}`} role="switch" aria-checked={preferences.compactView} aria-label="Compact tutor list" onClick={() => updatePreference("compactView", !preferences.compactView)}><span /></button></div>
+              <div className="setting-row"><div><strong>Show tutor ratings</strong><p>Display rating details on tutor cards.</p></div><button type="button" className={`setting-switch${preferences.showRatings ? " on" : ""}`} role="switch" aria-checked={preferences.showRatings} aria-label="Show tutor ratings" onClick={() => updatePreference("showRatings", !preferences.showRatings)}><span /></button></div>
+            </section>
+            <section className="settings-card"><h2>Booking</h2><div className="setting-row duration-setting"><div><strong>Default session length</strong><p>Used when you book a tutor.</p></div><select value={preferences.defaultSessionDuration} onChange={(event) => updatePreference("defaultSessionDuration", Number(event.target.value))}><option value={30}>30 minutes</option><option value={60}>60 minutes</option><option value={90}>90 minutes</option><option value={120}>120 minutes</option></select></div></section>
+            <section className="settings-card account-settings"><h2>Account</h2>{user ? <div className="account-summary"><span className="avatar">{initials(user.name)}</span><div><strong>{user.name}</strong><p>{user.email}</p><span className="subject">{user.role} account</span></div></div> : <div className="account-summary"><div><strong>Not signed in</strong><p>Sign in to manage your sessions and tutor profile.</p></div><button className="secondary-button" onClick={() => { setAuthMode("login"); setAuthOpen(true); }}>Log in</button></div>}</section>
+          </div>
+        </section>}
 
         {view === "profile" && <section className="content-page"><div className="profile-form"><span className="eyebrow">TUTOR PROFILE</span><h1>Publish your tutor profile</h1><p>Add a subject and availability to appear in tutor search.</p><form onSubmit={createProfile}><label>Subject<input name="subject" required placeholder="e.g. Biology" /></label><label>Availability<input name="availability" placeholder="Weekday evenings, Saturday mornings" /></label><button className="primary-button full" type="submit">Publish profile</button></form></div></section>}
       </main>
