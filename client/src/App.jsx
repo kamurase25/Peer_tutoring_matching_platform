@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
-const API = import.meta.env.VITE_API_URL || "http://localhost:4000/api";
+const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:4000").replace(/\/+$/, "");
+const API = API_BASE.endsWith("/api") ? API_BASE : `${API_BASE}/api`;
 const readStoredUser = () => { try { return JSON.parse(localStorage.getItem("user")); } catch { return null; } };
 
 async function api(path, options = {}) {
