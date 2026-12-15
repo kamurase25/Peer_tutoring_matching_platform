@@ -11,7 +11,8 @@ const tutorSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, unique: true },
   name: { type: String, required: true, trim: true },
   subject: { type: String, required: true, trim: true, maxlength: 100 },
-  availability: { type: [String], default: [] }
+  availability: { type: [String], default: [] },
+  hourlyRate: { type: Number, required: true, min: 1, default: 35000 }
 }, { timestamps: true });
 
 const sessionSchema = new mongoose.Schema({

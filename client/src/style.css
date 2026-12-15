@@ -10,6 +10,7 @@
   .filter-bar{margin:14px 0 12px}.tutor-layout{display:block}.tutor-row{height:138px;padding:14px}.tutor-row .meta{display:none}
   .tutor-row .tutor-info p{margin:5px 0}.tutor-price{height:110px}.list-heading{height:38px}
 }
+.tutor-price>strong{font-size:14px;white-space:nowrap}.tutor-profile-rate{font-size:13px;font-weight:800;margin:0 0 16px;color:var(--blue)}
 
 .support-page,.settings-page{max-width:980px}
 .help-search{height:46px;max-width:560px;margin:24px 0 18px;padding:0 14px;display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--muted)}

@@ -29,7 +29,7 @@ try {
     );
     const profile = await Tutor.findOneAndUpdate(
       { userId: user.id },
-      { $set: { name, subject, availability: ["Weekday evenings", "Saturday mornings"] } },
+      { $set: { name, subject, availability: ["Weekday evenings", "Saturday mornings"], hourlyRate: 35000 } },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
     tutorProfiles.push(profile);

@@ -117,6 +117,11 @@ app.get("/api/tutors/matching", asyncRoute(async (req, res) => {
   res.json({ items, page: pagination.page, limit: pagination.limit, total, pages: Math.ceil(total / pagination.limit) });
 }));
 
+app.get("/api/tutors/mine", authRequired, allowRoles("tutor"), asyncRoute(async (req, res) => {
+  const profile = await Tutor.findOne({ userId: req.auth.sub });
+  res.json({ profile });
+}));
+
 app.get("/api/tutors/:id", asyncRoute(async (req, res) => {
   if (!validId(req.params.id)) return res.status(404).json({ error: "Tutor not found." });
   const tutor = await Tutor.findById(req.params.id);
@@ -125,16 +130,17 @@ app.get("/api/tutors/:id", asyncRoute(async (req, res) => {
 }));
 
 app.post("/api/tutors", authRequired, allowRoles("tutor"), asyncRoute(async (req, res) => {
-  const { subject, availability = [] } = req.body;
+  const { subject, availability = [], hourlyRate = 35000 } = req.body;
   if (typeof subject !== "string" || !subject.trim() || subject.trim().length > 100 ||
-      !Array.isArray(availability) || availability.some((item) => typeof item !== "string" || item.length > 100)) {
-    return res.status(400).json({ error: "Provide a subject and an array of availability strings." });
+      !Array.isArray(availability) || availability.some((item) => typeof item !== "string" || item.length > 100) ||
+      !Number.isSafeInteger(hourlyRate) || hourlyRate < 1) {
+    return res.status(400).json({ error: "Provide a subject, an array of availability strings, and a positive whole-number hourly rate in FRW." });
   }
   let tutor = await Tutor.findOne({ userId: req.auth.sub });
   if (tutor) return res.status(400).json({ error: "Your tutor profile already exists. Update it instead." });
   const user = await User.findById(req.auth.sub);
   if (!user) return res.status(404).json({ error: "Account not found." });
-  tutor = await Tutor.create({ userId: user.id, name: user.name, subject: subject.trim(), availability });
+  tutor = await Tutor.create({ userId: user.id, name: user.name, subject: subject.trim(), availability, hourlyRate });
   res.status(201).json(tutor);
 }));
 
@@ -143,15 +149,19 @@ app.patch("/api/tutors/:id", authRequired, allowRoles("tutor"), asyncRoute(async
   const tutor = await Tutor.findById(req.params.id);
   if (!tutor) return res.status(404).json({ error: "Tutor not found." });
   if (tutor.userId.toString() !== req.auth.sub) return res.status(403).json({ error: "You can only update your own tutor profile." });
-  const { subject, availability } = req.body;
+  const { subject, availability, hourlyRate } = req.body;
   if (subject !== undefined && (typeof subject !== "string" || !subject.trim() || subject.trim().length > 100)) {
     return res.status(400).json({ error: "Subject must be a non-empty string of at most 100 characters." });
   }
   if (availability !== undefined && (!Array.isArray(availability) || availability.some((item) => typeof item !== "string" || item.length > 100))) {
     return res.status(400).json({ error: "Availability must be an array of strings." });
   }
+  if (hourlyRate !== undefined && (!Number.isSafeInteger(hourlyRate) || hourlyRate < 1)) {
+    return res.status(400).json({ error: "Hourly rate must be a positive whole number in FRW." });
+  }
   if (subject !== undefined) tutor.subject = subject.trim();
   if (availability !== undefined) tutor.availability = availability;
+  if (hourlyRate !== undefined) tutor.hourlyRate = hourlyRate;
   await tutor.save();
   res.json(tutor);
 }));

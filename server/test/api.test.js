@@ -36,6 +36,7 @@ beforeEach(async () => {
     .set("Authorization", `Bearer ${tutorToken}`)
     .send({ subject: "Mathematics", availability: ["Weekdays"] });
   tutorId = profile.body._id;
+  assert.equal(profile.body.hourlyRate, 35000);
 });
 
 after(async () => {
@@ -65,6 +66,21 @@ test("a student cannot create a tutor profile", async () => {
     .set("Authorization", `Bearer ${studentToken}`)
     .send({ subject: "Physics" });
   assert.equal(response.status, 403);
+});
+
+test("a tutor can update their hourly rate in FRW", async () => {
+  const response = await request(app).patch(`/api/tutors/${tutorId}`)
+    .set("Authorization", `Bearer ${tutorToken}`)
+    .send({ hourlyRate: 42000 });
+  assert.equal(response.status, 200);
+  assert.equal(response.body.hourlyRate, 42000);
+});
+
+test("a tutor hourly rate must be a positive whole number", async () => {
+  const response = await request(app).patch(`/api/tutors/${tutorId}`)
+    .set("Authorization", `Bearer ${tutorToken}`)
+    .send({ hourlyRate: 0 });
+  assert.equal(response.status, 400);
 });
 
 test("a tutor cannot book a session", async () => {

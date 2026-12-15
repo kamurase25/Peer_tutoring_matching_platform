@@ -36,6 +36,7 @@ async function api(path, options = {}) {
 }
 
 const initials = (name = "") => name.split(" ").map((v) => v[0]).join("").slice(0, 2).toUpperCase();
+const formatFRW = (amount = 35000) => `${new Intl.NumberFormat("en-RW").format(amount)} FRW`;
 
 function Icon({ children, size = 18 }) {
   return <span className="icon" style={{ width: size, height: size }} aria-hidden="true">{children}</span>;
@@ -49,6 +50,8 @@ export default function App() {
   const [preferences, setPreferences] = useState(readPreferences);
   const [helpSearch, setHelpSearch] = useState("");
   const [tutors, setTutors] = useState([]);
+  const [tutorProfile, setTutorProfile] = useState(null);
+  const [profileLoading, setProfileLoading] = useState(false);
   const [selected, setSelected] = useState(null);
   const [search, setSearch] = useState("");
   const [subject, setSubject] = useState("");
@@ -79,6 +82,19 @@ export default function App() {
   async function loadAnalytics() {
     try { setAnalytics(await api("/analytics/sessions-per-subject")); }
     catch (err) { setError(err.message); }
+  }
+
+  async function openTutorProfile() {
+    setView("profile");
+    setProfileLoading(true);
+    try {
+      const data = await api("/tutors/mine");
+      setTutorProfile(data.profile);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setProfileLoading(false);
+    }
   }
 
   function updatePreference(key, value) {
@@ -119,12 +135,22 @@ export default function App() {
     catch (err) { setError(err.message); }
   }
 
-  async function createProfile(event) {
+  async function saveProfile(event) {
     event.preventDefault();
     const data = Object.fromEntries(new FormData(event.currentTarget));
     try {
-      await api("/tutors", { method: "POST", body: JSON.stringify({ subject: data.subject, availability: data.availability.split(",").map((v) => v.trim()).filter(Boolean) }) });
-      setNotice("Tutor profile published."); setView("tutors"); await loadTutors("", "");
+      const profileData = {
+        subject: data.subject,
+        availability: data.availability.split(",").map((v) => v.trim()).filter(Boolean),
+        hourlyRate: Number(data.hourlyRate)
+      };
+      const profile = await api(tutorProfile ? `/tutors/${tutorProfile._id}` : "/tutors", {
+        method: tutorProfile ? "PATCH" : "POST",
+        body: JSON.stringify(profileData)
+      });
+      setTutorProfile(profile);
+      setNotice(tutorProfile ? "Tutor profile updated." : "Tutor profile published.");
+      setView("tutors"); await loadTutors("", "");
     } catch (err) { setError(err.message); }
   }
 
@@ -147,7 +173,7 @@ export default function App() {
         <button className={view === "tutors" && !selected ? "nav-item active" : "nav-item"} onClick={() => { setView("tutors"); setSelected(null); }}><Icon>◎</Icon><span>Find tutors</span></button>
         <button className={view === "sessions" ? "nav-item active" : "nav-item"} onClick={() => { setView("sessions"); loadBookings(); }}><Icon>▣</Icon><span>My sessions</span>{bookings.length > 0 && <b>{bookings.length}</b>}</button>
         <button className={view === "analytics" ? "nav-item active" : "nav-item"} onClick={() => { setView("analytics"); loadAnalytics(); }}><Icon>⌁</Icon><span>Analytics</span></button>
-        {user?.role === "tutor" && <button className={view === "profile" ? "nav-item active" : "nav-item"} onClick={() => setView("profile")}><Icon>◉</Icon><span>Tutor profile</span></button>}
+        {user?.role === "tutor" && <button className={view === "profile" ? "nav-item active" : "nav-item"} onClick={openTutorProfile}><Icon>◉</Icon><span>Tutor profile</span></button>}
       </nav>
       <div className="sidebar-bottom">
         <button className={view === "help" ? "nav-item active" : "nav-item"} onClick={() => { setView("help"); setHelpSearch(""); }}><Icon>?</Icon><span>Help center</span></button>
@@ -185,7 +211,7 @@ export default function App() {
               {filtered.map((tutor, index) => <article className="tutor-row" key={tutor._id}>
                 <div className={`portrait tone-${index % 4}`}>{initials(tutor.name)}</div>
                 <div className="tutor-info"><div className="name-line"><h3>{tutor.name}</h3><span className="verified">✓ Verified</span></div><span className="subject">{tutor.subject}</span><p>{tutor.availability?.length ? tutor.availability.join(" · ") : "Flexible availability"}</p><div className="meta">{preferences.showRatings && <span>★ 4.{8 - index % 3}</span>}<span>◎ 20+ students</span><span>▣ 1 hr sessions</span></div></div>
-                <div className="tutor-price"><strong>$35<small>/hr</small></strong><button className="secondary-button" onClick={() => setSelected(tutor)}>View profile <span>›</span></button></div>
+                <div className="tutor-price"><strong>{formatFRW(tutor.hourlyRate ?? 35000)}<small>/hr</small></strong><button className="secondary-button" onClick={() => setSelected(tutor)}>View profile <span>›</span></button></div>
               </article>)}
             </div><aside className="promo-card"><span className="promo-kicker">LEARN TOGETHER</span><h2>Book your next session</h2><p>Choose a tutor, select a time, and build confidence one session at a time.</p><button onClick={() => setView("sessions")}>View my sessions <span>→</span></button></aside></div>}
         </>}
@@ -193,13 +219,13 @@ export default function App() {
         {view === "tutors" && selected && <section className="detail-view">
           <button className="back-button" onClick={() => setSelected(null)}>‹ Back to tutors</button>
           <div className="detail-grid">
-            <aside className="profile-card"><div className="portrait profile-portrait">{initials(selected.name)}</div><span className="verified">✓ Verified tutor</span><h1>{selected.name}</h1><span className="subject">{selected.subject}</span><div className="rating">★ 4.9 <small>(24 reviews)</small></div><button className="primary-button full" onClick={() => document.querySelector(".booking-times")?.scrollIntoView({ behavior: "smooth" })}>Request a lesson</button><button className="secondary-button full" onClick={() => setNotice("Message sent. The tutor will reply soon.")}>Send message</button></aside>
+            <aside className="profile-card"><div className="portrait profile-portrait">{initials(selected.name)}</div><span className="verified">✓ Verified tutor</span><h1>{selected.name}</h1><span className="subject">{selected.subject}</span><div className="rating">★ 4.9 <small>(24 reviews)</small></div><div className="tutor-profile-rate">{formatFRW(selected.hourlyRate ?? 35000)} / hour</div><button className="primary-button full" onClick={() => document.querySelector(".booking-times")?.scrollIntoView({ behavior: "smooth" })}>Request a lesson</button><button className="secondary-button full" onClick={() => setNotice("Message sent. The tutor will reply soon.")}>Send message</button></aside>
             <div className="detail-main"><div className="tabs"><button className="active">Availability</button><button onClick={() => setNotice("Biography profile content")}>Biography</button><button onClick={() => setNotice("Subjects and courses")}>Subjects</button><button onClick={() => setNotice("24 tutor reviews")}>Reviews</button></div>
               <div className="availability-heading"><div><span>Choose a time</span><h2>Available sessions</h2></div><button className="timezone-button">◷ Europe/London <b>⌄</b></button></div>
               <div className="booking-times">
                 {["09:00 AM","09:30 AM","10:00 AM","10:30 AM","11:00 AM","11:30 AM","01:00 PM","01:30 PM","02:00 PM","02:30 PM","03:00 PM","03:30 PM"].map((time, index) => <button key={time} className={index === 3 ? "selected" : ""} onClick={() => bookTutor(selected._id, new Date(Date.now() + (index + 1) * 86_400_000).toISOString())}><span>{time}</span><small>60 min</small></button>)}
               </div>
-              <div className="detail-action"><div><strong>Private tutoring session</strong><span>60 minutes · Online</span></div><button className="primary-button" onClick={() => bookTutor(selected._id, new Date(Date.now() + 86_400_000).toISOString())}>Book selected time</button></div>
+              <div className="detail-action"><div><strong>Private tutoring session</strong><span>60 minutes · Online · {formatFRW(selected.hourlyRate ?? 35000)}</span></div><button className="primary-button" onClick={() => bookTutor(selected._id, new Date(Date.now() + 86_400_000).toISOString())}>Book selected time</button></div>
             </div>
           </div>
         </section>}
@@ -220,7 +246,7 @@ export default function App() {
               {visibleHelpArticles.length ? visibleHelpArticles.map((article) => <details className="help-item" key={article.question}><summary>{article.question}<span>+</span></summary><p>{article.answer}</p></details>)
                 : <div className="help-empty">No help articles match “{helpSearch}”. Try searching for booking, tutor, or account.</div>}
             </section>
-            <aside className="help-card help-shortcuts"><h2>Quick links</h2><button onClick={() => setView("tutors")}>Browse tutors <span>→</span></button><button onClick={() => user ? setView("sessions") : (setAuthMode("login"), setAuthOpen(true))}>My sessions <span>→</span></button><button onClick={() => user?.role === "tutor" ? setView("profile") : (setAuthMode("signup"), setAuthOpen(true))}>Tutor account <span>→</span></button></aside>
+            <aside className="help-card help-shortcuts"><h2>Quick links</h2><button onClick={() => setView("tutors")}>Browse tutors <span>→</span></button><button onClick={() => user ? setView("sessions") : (setAuthMode("login"), setAuthOpen(true))}>My sessions <span>→</span></button><button onClick={() => user?.role === "tutor" ? openTutorProfile() : (setAuthMode("signup"), setAuthOpen(true))}>Tutor account <span>→</span></button></aside>
           </div>
         </section>}
 
@@ -236,7 +262,7 @@ export default function App() {
           </div>
         </section>}
 
-        {view === "profile" && <section className="content-page"><div className="profile-form"><span className="eyebrow">TUTOR PROFILE</span><h1>Publish your tutor profile</h1><p>Add a subject and availability to appear in tutor search.</p><form onSubmit={createProfile}><label>Subject<input name="subject" required placeholder="e.g. Biology" /></label><label>Availability<input name="availability" placeholder="Weekday evenings, Saturday mornings" /></label><button className="primary-button full" type="submit">Publish profile</button></form></div></section>}
+        {view === "profile" && <section className="content-page"><div className="profile-form"><span className="eyebrow">TUTOR PROFILE</span><h1>{tutorProfile ? "Edit your tutor profile" : "Publish your tutor profile"}</h1><p>Add your subject, availability, and hourly price in FRW.</p>{profileLoading ? <div className="state"><span className="spinner" /><strong>Loading your profile</strong></div> : <form key={tutorProfile?._id || "new-profile"} onSubmit={saveProfile}><label>Subject<input name="subject" required defaultValue={tutorProfile?.subject || ""} placeholder="e.g. Biology" /></label><label>Availability<input name="availability" defaultValue={tutorProfile?.availability?.join(", ") || ""} placeholder="Weekday evenings, Saturday mornings" /></label><label>Hourly price (FRW)<input name="hourlyRate" type="number" min="1" step="1" required defaultValue={tutorProfile?.hourlyRate ?? 35000} /></label><button className="primary-button full" type="submit">{tutorProfile ? "Save profile" : "Publish profile"}</button></form>}</div></section>}
       </main>
     </div>
 
